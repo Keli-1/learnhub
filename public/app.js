@@ -1,11 +1,32 @@
 const { api, html, toast, modal, money, date, formData, fileToDataUrl, authView, actions, shell, requireUser } = UI;
-const priceTag = (p) => (p > 0 ? html`<span class="price">${money(p)}</span>` : html`<span class="price free">Free</span>`);
-const stars = (r) => (r ? html`<span style="color:#f59e0b">★ ${r}</span>` : '');
-const hrs = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
-const card = (c) => html`<a class="tile" href="#/course/${c.id}"><div class="media" style="aspect-ratio:16/10"><img loading="lazy" src="${c.image}" alt=""></div>
-  <div class="body"><span class="badge info">${c.category} · ${c.level}</span><strong>${c.title}</strong><span class="muted small">${c.instructor}</span>
-  <div class="row between small"><span>${c.lessons} lessons · ${hrs(c.minutes)} ${stars(c.rating)}</span>${priceTag(c.price)}</div>
-  ${c.status ? html`<div class="bar"><i style="width:${c.status.percent}%"></i></div><span class="small muted">${c.status.percent}% complete</span>` : ''}</div></a>`;
+const priceTag = (p) => (p > 0 ? html`<span class="price"><sup>GH₵</sup>${Number(p).toFixed(2)}</span>` : html`<span class="price free">Free</span>`);
+const stars = (r) => (r ? html`<span class="rate">${Number(r).toFixed(1)} <b>★</b></span>` : html`<span class="rate muted">New</span>`);
+const hrs = (m) => (m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`);
+const ICON = {
+  lessons: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>',
+  clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  arrow: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 17 17 7M8 7h9v9"/></svg>',
+};
+const card = (c) => html`<a class="ccard" href="#/course/${c.id}">
+  <div class="ccard__img"><img loading="lazy" src="${c.image}" alt=""><span class="ccard__tag">${c.category}</span></div>
+  <div class="ccard__row"><strong class="ccard__title">${c.title}</strong>${priceTag(c.price)}</div>
+  <div class="ccard__row ccard__by">${UI.avatar({ name: c.instructor, avatar: c.instructor_avatar }, 26)}<span>${c.instructor}</span>${stars(c.rating)}</div>
+  <div class="ccard__row ccard__meta"><span>${UI.raw(ICON.lessons)} ${c.lessons} Lesson${c.lessons === 1 ? '' : 's'}</span><span>${UI.raw(ICON.clock)} ${hrs(c.minutes)}</span><span class="ccard__go" aria-hidden="true">${UI.raw(ICON.arrow)}</span></div>
+  ${c.status ? html`<div class="bar"><i style="width:${c.status.percent}%"></i></div><span class="small muted">${c.status.percent}% complete</span>` : ''}</a>`;
+
+// Semicircle gauge made of tick marks, coloured by each category's share.
+const GAUGE_COLORS = ['#1f3ddb', '#93a7f5', '#5b7cf0', '#3aa6e0', '#b9c6fb', '#2b2f8f'];
+function gauge(cats) {
+  const total = cats.reduce((s, c) => s + c.n, 0) || 1, N = 46; let k = 0; const ticks = [];
+  cats.forEach((c, ci) => { const n = Math.max(1, Math.round((c.n / total) * N)); for (let j = 0; j < n && k < N; j++, k++) ticks.push(GAUGE_COLORS[ci % GAUGE_COLORS.length]); });
+  while (ticks.length < N) ticks.push(GAUGE_COLORS[(cats.length - 1) % GAUGE_COLORS.length] || '#c7cff8');
+  const lines = ticks.map((col, i) => { const a = Math.PI - (i / (N - 1)) * Math.PI; const cx = 110, cy = 110, r1 = 72, r2 = 96;
+    return `<line x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy - r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy - r2 * Math.sin(a)).toFixed(1)}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`; }).join('');
+  return UI.raw(`<svg viewBox="0 0 220 120" class="gauge" role="img" aria-label="Courses by category">${lines}</svg>`);
+}
+// Soft area chart for the hero card (decorative).
+const WAVE = UI.raw('<svg class="wave" viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6d7ff0" stop-opacity=".55"/><stop offset="1" stop-color="#6d7ff0" stop-opacity="0"/></linearGradient></defs><path d="M0 70 C20 40 35 95 55 60 S90 20 110 55 S140 95 160 50 S195 10 215 45 S250 90 270 40 S295 30 300 35 V110 H0Z" fill="url(#wg)"/><path d="M0 70 C20 40 35 95 55 60 S90 20 110 55 S140 95 160 50 S195 10 215 45 S250 90 270 40 S295 30 300 35" fill="none" stroke="#5a6ee8" stroke-width="2"/></svg>');
+const POP_ICONS = ['◆', '✦', '▲', '●'];
 
 // Turn YouTube/Vimeo links into embeds; plain video files play natively.
 function videoEmbed(url) {
@@ -15,14 +36,26 @@ function videoEmbed(url) {
   return html`<div class="video"><video src="${url}" controls></video></div>`;
 }
 
-async function home() {
+async function home(_, __, el) {
   const [cats, list] = await Promise.all([api('/categories'), api('/courses?sort=popular')]);
-  return html`<section class="hero"><div><span class="badge warn">New: Cybersecurity track</span><h1>Learn skills that <em>get you hired.</em></h1>
-    <p class="muted" style="font-size:1.1rem">Short, practical courses from working professionals. Track your progress, pass the quiz, earn a certificate.</p>
-    <div class="row"><a class="btn primary" href="#/courses">Browse courses</a><a class="btn" href="#/register">Teach on LearnHub</a></div></div>
-    <img src="/img/hero.jpg?w=1100" alt="Students learning together"></section>
-  <div class="row mb">${cats.map((c) => html`<a class="chip" href="#/courses?category=${encodeURIComponent(c.name)}">${c.name} <span class="muted">${c.n}</span></a>`)}</div>
-  <div class="section-title"><h2>Popular courses</h2><a href="#/courses">All courses →</a></div><div class="grid" style="--min:260px">${list.slice(0, 8).map(card)}</div>`;
+  const total = cats.reduce((s, c) => s + c.n, 0);
+  el.innerHTML = String(html`<div class="dash">
+    <section class="hero-card">
+      <div class="hero-card__copy"><h1>Keep learning something new every day</h1>
+        <p>Learning is a continuous journey. Each day offers a chance to gain new knowledge, sharpen skills, and discover smarter ways to think and create.</p>
+        <a class="btn primary pill" href="${UI.user?.role === 'instructor' ? '#/teach' : '#/courses'}">${UI.user?.role === 'instructor' ? 'Add Course' : 'Browse Courses'} <span class="plus">+</span></a></div>
+      ${WAVE}<img class="hero-card__img" src="/img/hero.jpg?w=900" alt="Students learning together at a laptop">
+    </section>
+    <section class="panel"><div class="panel__head"><h3>Courses by Category</h3><span class="pill-sm">All time</span></div>
+      <div class="gauge-wrap">${gauge(cats)}<div class="gauge-label"><span>Total Course</span><b>${total}</b></div></div>
+      <ul class="legend">${cats.slice(0, 4).map((c, i) => html`<li><i style="background:${GAUGE_COLORS[i]}"></i>${c.name} <b>${c.n} Course${c.n === 1 ? '' : 's'}</b></li>`)}</ul></section>
+    <section class="panel"><div class="panel__head"><h3>Popular This Week</h3><a class="dots" href="#/courses" aria-label="All courses">⋮</a></div>
+      <div class="pop">${list.slice(0, 3).map((c, i) => html`<a class="pop__item" href="#/course/${c.id}"><span class="pop__icon">${POP_ICONS[i]}</span><span><b>${c.title}</b><small>${c.subtitle}</small></span><span class="pop__go">${UI.raw(ICON.arrow)}</span></a>`)}</div></section>
+  </div>
+  <div class="section-title"><h2>All Courses</h2><div class="row"><button class="circ" data-act="prev" aria-label="Previous">‹</button><button class="circ on" data-act="next" aria-label="Next">›</button></div></div>
+  <div class="rail" id="rail">${list.map(card)}</div>`);
+  const rail = el.querySelector('#rail');
+  actions(el, { prev: () => rail.scrollBy({ left: -rail.clientWidth * 0.8, behavior: 'smooth' }), next: () => rail.scrollBy({ left: rail.clientWidth * 0.8, behavior: 'smooth' }) });
 }
 async function courses(_, q, el) {
   const [cats, list] = await Promise.all([api('/categories'), api('/courses?' + new URLSearchParams(q))]);
@@ -30,7 +63,7 @@ async function courses(_, q, el) {
   el.innerHTML = String(html`<div class="row between"><h1>Courses</h1><form id="s"><input name="q" placeholder="Search courses" value="${q.q || ''}" aria-label="Search"></form></div>
   <div class="row mb"><a class="chip ${!q.category ? 'on' : ''}" href="${link('category', '')}">All topics</a>${cats.map((c) => html`<a class="chip ${q.category === c.name ? 'on' : ''}" href="${link('category', c.name)}">${c.name}</a>`)}
     <span class="grow"></span>${[['', 'Any price'], ['free', 'Free'], ['paid', 'Paid']].map(([v, l]) => html`<a class="chip ${(q.price || '') === v ? 'on' : ''}" href="${link('price', v)}">${l}</a>`)}</div>
-  ${list.length ? html`<div class="grid" style="--min:260px">${list.map(card)}</div>` : html`<div class="empty">No courses match.</div>`}`);
+  ${list.length ? html`<div class="grid" style="--min:250px">${list.map(card)}</div>` : html`<div class="empty">No courses match.</div>`}`);
   el.querySelector('#s').onsubmit = (e) => { e.preventDefault(); location.hash = link('q', e.target.q.value); };
 }
 
@@ -106,7 +139,7 @@ async function certificate({ id }) {
 }
 async function my() {
   requireUser(); const list = await api('/my/courses');
-  return html`<h1>My learning</h1>${list.length ? html`<div class="grid" style="--min:260px">${list.map((c) => html`<div>${card(c)}<div class="row mt"><a class="btn sm primary" href="#/learn/${c.id}">Continue</a>${c.status.certified ? html`<a class="btn sm" href="#/certificate/${c.id}">🎓 Certificate</a>` : ''}</div></div>`)}</div>`
+  return html`<h1>My learning</h1>${list.length ? html`<div class="grid" style="--min:250px">${list.map((c) => html`<div>${card(c)}<div class="row mt"><a class="btn sm primary" href="#/learn/${c.id}">Continue</a>${c.status.certified ? html`<a class="btn sm" href="#/certificate/${c.id}">🎓 Certificate</a>` : ''}</div></div>`)}</div>`
     : html`<div class="empty"><h3>You haven't enrolled yet</h3><a class="btn primary" href="#/courses">Find a course</a></div>`}`;
 }
 

@@ -4,6 +4,8 @@ Instructors publish courses with lessons and quizzes; students track progress an
 
 **Live demo:** https://keli-learnhub.onrender.com *(free hosting: the first visit after a quiet spell can take up to a minute to wake up, and demo data resets then)*
 
+![LearnHub screenshot](docs/screenshot.webp)
+
 ## Features
 - Course catalogue with free and paid courses (Paystack)
 - Lesson player with YouTube/Vimeo/MP4 video and progress tracking
